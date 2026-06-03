@@ -3,7 +3,7 @@ import requests
 import random
 import time
 import pandas as pd
-from io import BytesIO
+from io import BytesIO, StringIO
 
 # ページ設定
 st.set_page_config(
@@ -63,6 +63,46 @@ def check_keyword_in_suggestions(keyword: str, suggestions: list) -> bool:
     return False
 
 
+def read_file_content(uploaded_file) -> list:
+    """アップロードされたファイルからキーワードを読み込む"""
+    keywords = []
+    file_name = uploaded_file.name.lower()
+    
+    # エンコーディングを試行
+    encodings = ['utf-8', 'utf-8-sig', 'cp932', 'shift_jis']
+    content = None
+    
+    for encoding in encodings:
+        try:
+            uploaded_file.seek(0)
+            content = uploaded_file.getvalue().decode(encoding)
+            break
+        except:
+            continue
+    
+    if content is None:
+        return []
+    
+    if file_name.endswith('.csv'):
+        # CSVファイルの場合、1列目を取得
+        lines = content.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+        for line in lines:
+            if line.strip():
+                # カンマで分割して1列目を取得
+                parts = line.split(',')
+                keyword = parts[0].strip().strip('"').strip("'")
+                if keyword:
+                    keywords.append(keyword)
+    else:
+        # テキストファイルの場合、1行1キーワード
+        lines = content.replace('\r\n', '\n').replace('\r', '\n').split('\n')
+        for line in lines:
+            if line.strip():
+                keywords.append(line.strip())
+    
+    return keywords
+
+
 # 入力方法の選択
 input_method = st.radio("入力方法を選択", ["テキスト入力", "ファイルアップロード"])
 
@@ -78,17 +118,16 @@ if input_method == "テキスト入力":
         keywords = [line.strip() for line in text_input.split('\n') if line.strip()]
 
 else:
-    uploaded_file = st.file_uploader("テキストファイルをアップロード", type=['txt'])
+    uploaded_file = st.file_uploader(
+        "ファイルをアップロード（txt または csv）", 
+        type=['txt', 'csv']
+    )
     if uploaded_file:
-        # エンコーディングを試行
-        for encoding in ['utf-8', 'utf-8-sig', 'cp932', 'shift_jis']:
-            try:
-                content = uploaded_file.getvalue().decode(encoding)
-                keywords = [line.strip() for line in content.split('\n') if line.strip()]
-                st.success(f"読み込み成功（{len(keywords)}件）")
-                break
-            except:
-                continue
+        keywords = read_file_content(uploaded_file)
+        if keywords:
+            st.success(f"読み込み成功（{len(keywords)}件）")
+        else:
+            st.error("ファイルを読み込めませんでした")
 
 # リクエスト間隔
 interval = st.slider("リクエスト間隔（秒）", 1.0, 5.0, 2.0, 0.5)
@@ -159,3 +198,4 @@ if st.button("🚀 チェック開始", type="primary", disabled=len(keywords) =
 # フッター
 st.divider()
 st.caption("※ 大文字小文字・全角半角スペースは区別されます")
+st.caption("※ txt / csv ファイル対応（csvは1列目を読み込み）")
